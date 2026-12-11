@@ -11,21 +11,29 @@ namespace backend.Controllers;
 [Route("api/retake-requests")]
 public sealed class RetakeRequestsController : ControllerBase
 {
-    private readonly RetakeRequestService _service;
+    private readonly IRetakeRequestService _service;
 
-    public RetakeRequestsController(RetakeRequestService service) => _service = service;
+    public RetakeRequestsController(IRetakeRequestService service) => _service = service;
 
     [HttpGet]
+    [Authorize(Roles = "Student,Teacher,HeadOfDepartment,Admin")]
     public async Task<ActionResult<IReadOnlyList<RetakeRequestResponse>>> GetAll(
         CancellationToken cancellationToken) =>
-        Ok(await _service.GetAllAsync(cancellationToken));
+        Ok(await _service.GetAllAsync(
+            GetCurrentUserId(),
+            GetCurrentUserRole(),
+            cancellationToken));
 
     [HttpGet("{id:int}")]
     public async Task<ActionResult<RetakeRequestResponse>> GetById(
         int id,
         CancellationToken cancellationToken)
     {
-        var request = await _service.GetByIdAsync(id, cancellationToken);
+        var request = await _service.GetByIdAsync(
+            id,
+            GetCurrentUserId(),
+            GetCurrentUserRole(),
+            cancellationToken);
         return request is null
             ? NotFound(new ProblemDetails
             {
@@ -67,8 +75,21 @@ public sealed class RetakeRequestsController : ControllerBase
         return ToActionResult(result);
     }
 
-    [HttpPatch("{id:int}/status")]
+    [HttpPatch("{id:int}/claim")]
     [Authorize(Roles = "Teacher")]
+    public async Task<IActionResult> Claim(
+        int id,
+        CancellationToken cancellationToken)
+    {
+        var result = await _service.ClaimAsync(
+            id,
+            GetCurrentUserId(),
+            cancellationToken);
+        return ToActionResult(result);
+    }
+
+    [HttpPatch("{id:int}/status")]
+    [Authorize(Roles = "Student,Teacher")]
     public async Task<IActionResult> ChangeStatus(
         int id,
         ChangeRetakeRequestStatusRequest input,
@@ -82,6 +103,16 @@ public sealed class RetakeRequestsController : ControllerBase
             input.RetakeTime,
             input.Audience,
             cancellationToken);
+        return ToActionResult(result);
+    }
+
+    [HttpPatch("{id:int}/reset-assignment")]
+    [Authorize(Roles = "Admin")]
+    public async Task<IActionResult> ResetAssignment(
+        int id,
+        CancellationToken cancellationToken)
+    {
+        var result = await _service.ResetAssignmentAsync(id, cancellationToken);
         return ToActionResult(result);
     }
 
@@ -116,4 +147,8 @@ public sealed class RetakeRequestsController : ControllerBase
             ? parsedUserId
             : throw new InvalidOperationException("В cookie отсутствует корректный идентификатор пользователя");
     }
+
+    private string GetCurrentUserRole() =>
+        User.FindFirstValue(ClaimTypes.Role)
+        ?? throw new InvalidOperationException("В cookie отсутствует роль пользователя");
 }

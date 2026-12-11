@@ -1,4 +1,8 @@
-const baseUrl = import.meta.env.VITE_API_BASE_URL || 'http://localhost:5000'
+const baseUrl = import.meta.env.VITE_API_BASE_URL
+
+if (!baseUrl) {
+  throw new Error('VITE_API_BASE_URL is required. Copy frontend/.env.example to frontend/.env.')
+}
 
 export class ApiError extends Error {
   constructor(message, { status = null, kind = 'http', data = null } = {}) {
@@ -36,6 +40,16 @@ export async function getTickets() {
   return handleResponse(response)
 }
 
+export async function getDisciplines() {
+  let response
+  try {
+    response = await fetch(`${baseUrl}/api/disciplines`, { credentials: 'include' })
+  } catch {
+    throw new ApiError('Нет связи с сервером', { kind: 'network' })
+  }
+  return handleResponse(response)
+}
+
 export async function createTicket(body) {
   let response
   try {
@@ -44,6 +58,50 @@ export async function createTicket(body) {
       headers: { 'Content-Type': 'application/json' },
       credentials: 'include',
       body: JSON.stringify(body),
+    })
+  } catch {
+    throw new ApiError('Нет связи с сервером', { kind: 'network' })
+  }
+  return handleResponse(response)
+}
+
+export async function claimTicket(id) {
+  let response
+  try {
+    response = await fetch(`${baseUrl}/api/retake-requests/${id}/claim`, {
+      method: 'PATCH',
+      credentials: 'include',
+    })
+  } catch {
+    throw new ApiError('Нет связи с сервером', { kind: 'network' })
+  }
+  return handleResponse(response)
+}
+
+export async function scheduleTicket(id, appointment) {
+  const retakeTime = /^\d{2}:\d{2}$/.test(appointment.retakeTime)
+    ? `${appointment.retakeTime}:00`
+    : appointment.retakeTime
+  let response
+  try {
+    response = await fetch(`${baseUrl}/api/retake-requests/${id}/status`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      credentials: 'include',
+      body: JSON.stringify({ status: 'InProgress', ...appointment, retakeTime }),
+    })
+  } catch {
+    throw new ApiError('Нет связи с сервером', { kind: 'network' })
+  }
+  return handleResponse(response)
+}
+
+export async function resetTicketAssignment(id) {
+  let response
+  try {
+    response = await fetch(`${baseUrl}/api/retake-requests/${id}/reset-assignment`, {
+      method: 'PATCH',
+      credentials: 'include',
     })
   } catch {
     throw new ApiError('Нет связи с сервером', { kind: 'network' })

@@ -8,6 +8,8 @@ using System.Text.Json;
 using backend.Data;
 using backend.Models;
 
+const string FrontendCorsPolicy = "Frontend";
+
 var builder = WebApplication.CreateBuilder(args);
 var connectionString = builder.Configuration.GetConnectionString("Default")
     ?? throw new InvalidOperationException(
@@ -17,7 +19,8 @@ builder.Logging.AddFilter("Microsoft.AspNetCore.Diagnostics.ExceptionHandlerMidd
 builder.Services.AddControllers();
 builder.Services.AddSingleton<IHealthService, HealthService>();
 builder.Services.AddDbContext<AppDbContext>(options => options.UseNpgsql(connectionString));
-builder.Services.AddScoped<RetakeRequestService>();
+builder.Services.AddScoped<IRetakeRequestService, RetakeRequestService>();
+builder.Services.AddScoped<IDisciplineService, DisciplineService>();
 builder.Services.AddScoped<DemoUserSeeder>();
 builder.Services.AddScoped<IPasswordHasher<User>, PasswordHasher<User>>();
 builder.Services
@@ -42,8 +45,8 @@ builder.Services
         };
     });
 builder.Services.AddAuthorization();
-builder.Services.AddCors(options => options.AddDefaultPolicy(policy =>
-    policy.WithOrigins(builder.Configuration["Frontend:Origin"] ?? "http://localhost:5173")
+builder.Services.AddCors(options => options.AddPolicy(FrontendCorsPolicy, policy =>
+    policy.WithOrigins("http://localhost:5173")
         .AllowAnyHeader()
         .AllowAnyMethod()
         .AllowCredentials()));
@@ -95,7 +98,7 @@ if (app.Environment.IsDevelopment())
 
 app.UseHttpsRedirection();
 
-app.UseCors();
+app.UseCors(FrontendCorsPolicy);
 app.UseAuthentication();
 app.UseAuthorization();
 
@@ -107,7 +110,7 @@ app.MapGet("/info", () => Results.Ok(new
 {
     application = "Retake Requests API",
     environment = app.Environment.EnvironmentName,
-    version = "ЛР11"
+    version = "ЛР12"
 }));
 
 app.Run();

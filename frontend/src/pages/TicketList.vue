@@ -3,6 +3,7 @@ import { onMounted, ref } from 'vue'
 import TicketTable from '../components/TicketTable.vue'
 import { getTickets, ApiError } from '../api/tickets'
 import { items, setItems } from '../ticketsStore'
+import { currentUser } from '../auth'
 
 const screen = ref('loading')
 const errorText = ref('')
@@ -51,7 +52,13 @@ onMounted(load)
       <button class="retry" @click="load">Повторить</button>
     </div>
 
-    <TicketTable v-else :items="items" />
+    <TicketTable
+      v-else-if="currentUser"
+      :items="items"
+      :current-user-id="currentUser.id"
+      :user-role="currentUser.role"
+      @updated="load"
+    />
   </div>
 </template>
 

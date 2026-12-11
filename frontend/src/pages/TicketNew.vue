@@ -1,23 +1,43 @@
 <script setup>
-import { ref } from 'vue'
+import { onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
-import { createTicket, ApiError } from '../api/tickets'
+import { createTicket, getDisciplines, ApiError } from '../api/tickets'
 import { upsertItem } from '../ticketsStore'
 
 const router = useRouter()
 
 const form = ref({ title: '', disciplineId: 0, description: '' })
 const errors = ref({ title: '', disciplineId: '', description: '' })
+const disciplines = ref([])
+const isLoadingDisciplines = ref(true)
+const disciplineLoadError = ref('')
 
 const isSubmitting = ref(false)
 const submitError = ref('')
+
+async function loadDisciplines() {
+  isLoadingDisciplines.value = true
+  disciplineLoadError.value = ''
+  try {
+    disciplines.value = await getDisciplines()
+    if (disciplines.value.length === 0) {
+      disciplineLoadError.value = 'В справочнике нет дисциплин. Создание заявки недоступно.'
+    }
+  } catch (err) {
+    disciplineLoadError.value = messageFor(err)
+  } finally {
+    isLoadingDisciplines.value = false
+  }
+}
+
+onMounted(loadDisciplines)
 
 function validate() {
   errors.value = { title: '', disciplineId: '', description: '' }
 
   const title = form.value.title.trim()
   if (title.length < 5 || title.length > 80) {
-    errors.value.title = 'Тема: от 5 до 80 символов'
+    errors.value.title = 'Тема заявки: от 5 до 80 символов'
   }
 
   const disciplineId = form.value.disciplineId
@@ -76,27 +96,39 @@ async function onCreate() {
 
     <form @submit.prevent="onCreate" novalidate>
       <div class="form-group">
-        <label for="title">Тема (5–80 символов)</label>
+        <label for="title">Тема заявки (5–80 символов)</label>
         <input
           id="title"
           name="title"
           v-model="form.title"
           autofocus
-          placeholder="Например, Математический анализ"
+          placeholder="Например, Пересдача после болезни"
         />
         <p v-if="errors.title" class="error">{{ errors.title }}</p>
       </div>
 
       <div class="form-group">
-        <label for="disciplineId">Номер дисциплины (&gt; 0)</label>
-        <input
+        <label for="disciplineId">Дисциплина</label>
+        <select
           id="disciplineId"
           name="disciplineId"
-          type="number"
-          min="1"
+          :disabled="isLoadingDisciplines || !!disciplineLoadError"
           v-model.number="form.disciplineId"
-          placeholder="Например, 2"
-        />
+        >
+          <option value="0" disabled>— выберите дисциплину —</option>
+          <option v-for="discipline in disciplines" :key="discipline.id" :value="discipline.id">
+            {{ discipline.name }}
+          </option>
+        </select>
+        <p v-if="isLoadingDisciplines" class="loading" role="status">
+          Загружаем справочник дисциплин…
+        </p>
+        <p v-if="disciplineLoadError" class="error" role="alert">
+          {{ disciplineLoadError }}
+          <button type="button" :disabled="isLoadingDisciplines" @click="loadDisciplines">
+            Повторить
+          </button>
+        </p>
         <p v-if="errors.disciplineId" class="error">{{ errors.disciplineId }}</p>
       </div>
 
@@ -113,7 +145,11 @@ async function onCreate() {
 
       <p v-if="submitError" class="error submit-error">{{ submitError }}</p>
 
-      <button type="submit" class="submit-btn" :disabled="isSubmitting">
+      <button
+        type="submit"
+        class="submit-btn"
+        :disabled="isSubmitting || isLoadingDisciplines || !!disciplineLoadError"
+      >
         {{ isSubmitting ? 'Создаём…' : 'Создать' }}
       </button>
     </form>
@@ -142,7 +178,8 @@ label {
   font-size: 14px;
 }
 input,
-textarea {
+textarea,
+select {
   font: inherit;
   padding: 10px 12px;
   border: 1px solid #ccc;
@@ -151,7 +188,8 @@ textarea {
   background: #fff;
 }
 input:focus,
-textarea:focus {
+textarea:focus,
+select:focus {
   outline: none;
   border-color: #4a90e2;
   box-shadow: 0 0 0 3px rgba(74, 144, 226, 0.15);
@@ -164,6 +202,14 @@ textarea {
   color: #c0392b;
   font-size: 13px;
   margin: 0;
+}
+.loading {
+  color: #555;
+  font-size: 13px;
+  margin: 0;
+}
+.error button {
+  margin-left: 8px;
 }
 .submit-error {
   background: #fdecea;

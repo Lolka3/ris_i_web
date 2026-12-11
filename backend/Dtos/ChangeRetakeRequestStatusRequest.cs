@@ -10,6 +10,8 @@ public sealed class ChangeRetakeRequestStatusRequest : IValidatableObject
 
     public DateOnly? RetakeDate { get; init; }
     public TimeOnly? RetakeTime { get; init; }
+
+    [StringLength(20, MinimumLength = 1)]
     public string? Audience { get; init; }
 
     public IEnumerable<ValidationResult> Validate(ValidationContext validationContext)

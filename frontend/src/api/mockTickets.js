@@ -1,12 +1,18 @@
 let nextId = 3
 
+const disciplineNames = {
+  1: 'Математический анализ',
+  2: 'Теория вероятностей',
+}
+
 const store = [
   {
     id: 1,
     number: 1,
-    title: 'Математический анализ',
+    title: 'Пересдача после болезни',
     description: 'Пропустил экзамен по болезни, есть справка',
-    disciplineId: 2,
+    disciplineId: 1,
+    disciplineName: disciplineNames[1],
     status: 'New',
     assigneeUserId: null,
     retakeDate: null,
@@ -16,9 +22,10 @@ const store = [
   {
     id: 2,
     number: 2,
-    title: 'Физика',
+    title: 'Повторная попытка после комиссии',
     description: 'Нужна пересдача после комиссии',
-    disciplineId: 1,
+    disciplineId: 2,
+    disciplineName: disciplineNames[2],
     status: 'InProgress',
     assigneeUserId: 5,
     retakeDate: '2026-09-25',
@@ -62,6 +69,11 @@ export async function mockCreateTicket(body) {
     return fail(400, { message: 'Заголовок: от 5 до 80 символов' })
   }
 
+  const disciplineName = disciplineNames[body.disciplineId]
+  if (!disciplineName) {
+    return fail(400, { message: 'Указана несуществующая дисциплина' })
+  }
+
   const id = nextId
   nextId += 1
   const created = {
@@ -70,6 +82,7 @@ export async function mockCreateTicket(body) {
     title,
     description: (body.description ?? '').trim(),
     disciplineId: body.disciplineId,
+    disciplineName,
     status: 'New',
     assigneeUserId: null,
     retakeDate: null,

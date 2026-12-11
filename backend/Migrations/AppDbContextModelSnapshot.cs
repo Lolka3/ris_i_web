@@ -33,7 +33,8 @@ namespace backend.Migrations
 
                     b.Property<string>("Name")
                         .IsRequired()
-                        .HasColumnType("text")
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)")
                         .HasColumnName("name");
 
                     b.HasKey("Id");
@@ -58,7 +59,8 @@ namespace backend.Migrations
                         .HasColumnName("assignee_user_id");
 
                     b.Property<string>("Audience")
-                        .HasColumnType("text")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
                         .HasColumnName("audience");
 
                     b.Property<DateTimeOffset>("CreatedAt")
@@ -73,7 +75,8 @@ namespace backend.Migrations
 
                     b.Property<string>("Description")
                         .IsRequired()
-                        .HasColumnType("text")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
                         .HasColumnName("description");
 
                     b.Property<int>("DisciplineId")
@@ -97,12 +100,14 @@ namespace backend.Migrations
 
                     b.Property<string>("Status")
                         .IsRequired()
-                        .HasColumnType("text")
+                        .HasMaxLength(12)
+                        .HasColumnType("character varying(12)")
                         .HasColumnName("status");
 
                     b.Property<string>("Title")
                         .IsRequired()
-                        .HasColumnType("text")
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)")
                         .HasColumnName("title");
 
                     b.HasKey("Id");
@@ -122,6 +127,8 @@ namespace backend.Migrations
 
                     b.ToTable("retake_requests", null, t =>
                         {
+                            t.HasCheckConstraint("retake_requests_audience_check", "audience IS NULL OR char_length(audience) BETWEEN 1 AND 20");
+
                             t.HasCheckConstraint("retake_requests_description_check", "char_length(description) BETWEEN 10 AND 500");
 
                             t.HasCheckConstraint("retake_requests_number_check", "\"number\" > 0");
@@ -141,34 +148,46 @@ namespace backend.Migrations
 
                     NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
 
+                    b.Property<int?>("DisciplineId")
+                        .HasColumnType("integer")
+                        .HasColumnName("discipline_id");
+
                     b.Property<string>("FullName")
                         .IsRequired()
-                        .HasColumnType("text")
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)")
                         .HasColumnName("full_name");
 
                     b.Property<string>("Login")
                         .IsRequired()
-                        .HasColumnType("text")
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)")
                         .HasColumnName("login");
 
                     b.Property<string>("PasswordHash")
                         .IsRequired()
-                        .HasColumnType("text")
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)")
                         .HasColumnName("password_hash");
 
                     b.Property<string>("Role")
                         .IsRequired()
-                        .HasColumnType("text")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
                         .HasColumnName("role");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("DisciplineId");
 
                     b.HasIndex("Login")
                         .IsUnique();
 
                     b.ToTable("users", null, t =>
                         {
-                            t.HasCheckConstraint("users_role_check", "\"role\" IN ('Student', 'Teacher', 'HeadOfDepartment')");
+                            t.HasCheckConstraint("users_role_check", "\"role\" IN ('Student', 'Teacher', 'HeadOfDepartment', 'Admin')");
+
+                            t.HasCheckConstraint("users_teacher_discipline_check", "\"role\" <> 'Teacher' OR discipline_id IS NOT NULL");
                         });
                 });
 
@@ -198,9 +217,21 @@ namespace backend.Migrations
                     b.Navigation("Discipline");
                 });
 
+            modelBuilder.Entity("backend.Models.User", b =>
+                {
+                    b.HasOne("backend.Models.Discipline", "Discipline")
+                        .WithMany("Users")
+                        .HasForeignKey("DisciplineId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.Navigation("Discipline");
+                });
+
             modelBuilder.Entity("backend.Models.Discipline", b =>
                 {
                     b.Navigation("RetakeRequests");
+
+                    b.Navigation("Users");
                 });
 
             modelBuilder.Entity("backend.Models.User", b =>

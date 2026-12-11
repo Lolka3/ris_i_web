@@ -1,7 +1,12 @@
 node_modules/
 dist/
+.env
 frontend/.env
+backend/appsettings.Development.json
 *.local
+*.dump
+*.backup
+*.sql.gz
 .DS_Store
 **/bin/
 **/obj/

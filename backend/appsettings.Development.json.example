@@ -1,0 +1,5 @@
+{
+  "ConnectionStrings": {
+    "Default": "Host=localhost;Port=5432;Database=course_retake_requests_lab12;Username=postgres;Password={PUT_YOUR_PASSWORD_HERE}"
+  }
+}

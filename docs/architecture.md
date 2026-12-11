@@ -10,7 +10,7 @@ localhost:5173  ───────►  localhost:5000  ───────�
 
 ```
 POST http://localhost:5000/api/retake-requests
-Body: { "title": "Математический анализ", "disciplineId": 2, "description": "..." }
+Body: { "title": "Пересдача после болезни", "disciplineId": 1, "description": "..." }
 Response: 201 Created
 ```
 

@@ -1,8 +1,8 @@
 {
   "info": {
     "_postman_id": "c89b3c58-b521-4c79-91c3-29f17252c8f6",
-    "name": "Заявки на пересдачу — ЛР11",
-    "description": "REST API ЛР11 с cookie-аутентификацией. Запускайте запросы последовательно.",
+    "name": "Заявки на пересдачу — ЛР12",
+    "description": "REST API с cookie-аутентификацией, фильтрацией по дисциплинам, самоназначением и сбросом Admin. Запускайте запросы последовательно.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "variable": [
@@ -15,8 +15,32 @@
       "value": "1"
     },
     {
+      "key": "cancelRequestId",
+      "value": "2"
+    },
+    {
       "key": "teacherId",
       "value": "2"
+    },
+    {
+      "key": "disciplineId",
+      "value": "1"
+    },
+    {
+      "key": "disciplineName",
+      "value": "Математический анализ"
+    },
+    {
+      "key": "secondDisciplineId",
+      "value": "2"
+    },
+    {
+      "key": "teacherOtherId",
+      "value": "3"
+    },
+    {
+      "key": "selfClaimRequestId",
+      "value": "0"
     }
   ],
   "item": [
@@ -43,7 +67,39 @@
       }
     },
     {
-      "name": "GET — список (включая пустой список)",
+      "name": "GET — справочник дисциплин",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Discipline list is available', function () { pm.response.to.have.status(200); });",
+              "const disciplines = pm.response.json();",
+              "pm.test('Discipline entries have id and name', function () {",
+              "  pm.expect(Array.isArray(disciplines)).to.eql(true);",
+              "  pm.expect(disciplines.length).to.be.greaterThan(0);",
+              "  disciplines.forEach(function (discipline) {",
+              "    pm.expect(discipline.id).to.be.a('number');",
+              "    pm.expect(discipline.name).to.be.a('string');",
+              "  });",
+              "});",
+              "if (Array.isArray(disciplines) && disciplines.length > 0) {",
+              "  pm.collectionVariables.set('disciplineId', disciplines[0].id);",
+              "  pm.collectionVariables.set('disciplineName', disciplines[0].name);",
+              "}"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{baseUrl}}/api/disciplines"
+      }
+    },
+    {
+      "name": "GET — список заявок (200)",
       "request": {
         "method": "GET",
         "header": [],
@@ -65,6 +121,15 @@
               "  pm.expect(body.id).to.be.a('number');",
               "  pm.expect(body.number).to.be.a('number');",
               "  pm.expect(body.status).to.eql('New');",
+              "});",
+              "pm.test('Creator and creation timestamp are returned', function () {",
+              "  pm.expect(body.createdByUserId).to.be.a('number');",
+              "  pm.expect(body.createdByUserId).to.be.greaterThan(0);",
+              "  pm.expect(body.createdAt).to.be.a('string');",
+              "  pm.expect(Number.isNaN(Date.parse(body.createdAt))).to.eql(false);",
+              "});",
+              "pm.test('Discipline name is resolved from the directory', function () {",
+              "  pm.expect(body.disciplineName).to.eql(pm.collectionVariables.get('disciplineName'));",
               "});"
             ]
           }
@@ -80,7 +145,7 @@
         ],
         "body": {
           "mode": "raw",
-          "raw": "{\n  \"title\": \"Математический анализ\",\n  \"disciplineId\": 2,\n  \"description\": \"Пропустил экзамен по болезни, есть справка\"\n}",
+          "raw": "{\n  \"title\": \"Пересдача после болезни\",\n  \"disciplineId\": {{disciplineId}},\n  \"description\": \"Пропустил экзамен по болезни, есть справка\"\n}",
           "options": {
             "raw": {
               "language": "json"
@@ -88,6 +153,80 @@
           }
         },
         "url": "{{baseUrl}}/api/retake-requests"
+      }
+    },
+    {
+        "name": "POST — создать заявку для проверки отмены",
+        "event": [
+          {
+            "listen": "test",
+            "script": {
+              "type": "text/javascript",
+              "exec": [
+                "pm.test('Cancellation request created', function () { pm.response.to.have.status(201); });",
+                "const body = pm.response.json();",
+                "pm.collectionVariables.set('cancelRequestId', body.id);",
+                "pm.test('Cancellation request starts as New', function () {",
+                "  pm.expect(body.status).to.eql('New');",
+                "});"
+              ]
+            }
+          }
+        ],
+        "request": {
+          "method": "POST",
+          "header": [
+            {
+              "key": "Content-Type",
+              "value": "application/json"
+            }
+          ],
+          "body": {
+            "mode": "raw",
+            "raw": "{\n  \"title\": \"Проверка отмены заявки студентом\",\n  \"disciplineId\": 2,\n  \"description\": \"Проверка отмены заявки студентом\"\n}",
+            "options": {
+              "raw": {
+                "language": "json"
+              }
+            }
+          },
+          "url": "{{baseUrl}}/api/retake-requests"
+        }
+    },
+    {
+        "name": "PATCH — студент отменяет свою New-заявку (200)",
+        "event": [
+          {
+            "listen": "test",
+            "script": {
+              "type": "text/javascript",
+              "exec": [
+                "pm.test('Student can cancel own New request', function () { pm.response.to.have.status(200); });",
+                "pm.test('Request status is Cancelled', function () {",
+                "  pm.expect(pm.response.json().status).to.eql('Cancelled');",
+                "});"
+              ]
+            }
+          }
+        ],
+        "request": {
+          "method": "PATCH",
+          "header": [
+            {
+              "key": "Content-Type",
+              "value": "application/json"
+            }
+          ],
+          "body": {
+            "mode": "raw",
+            "raw": "{\n  \"status\": \"Cancelled\"\n}",
+            "options": {
+              "raw": {
+                "language": "json"
+              }
+            }
+          },
+          "url": "{{baseUrl}}/api/retake-requests/{{cancelRequestId}}/status"
       }
     },
     {
@@ -129,7 +268,7 @@
       }
     },
     {
-      "name": "PATCH — студент не может менять статус (403)",
+      "name": "PATCH — студент не может закрыть свою New-заявку (403)",
       "request": {
         "method": "PATCH",
         "header": [
@@ -140,7 +279,7 @@
         ],
         "body": {
           "mode": "raw",
-          "raw": "{\n  \"status\": \"Cancelled\"\n}",
+          "raw": "{\n  \"status\": \"Closed\"\n}",
           "options": {
             "raw": {
               "language": "json"
@@ -217,6 +356,31 @@
       }
     },
     {
+      "name": "GET — преподаватель видит только свою дисциплину",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Teacher list request succeeds', function () { pm.response.to.have.status(200); });",
+              "const requests = pm.response.json();",
+              "const disciplineId = Number(pm.collectionVariables.get('disciplineId'));",
+              "pm.test('Every listed request belongs to this teacher discipline', function () {",
+              "  pm.expect(requests.length).to.be.greaterThan(0);",
+              "  pm.expect(requests.every((request) => request.disciplineId === disciplineId)).to.eql(true);",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{baseUrl}}/api/retake-requests"
+      }
+    },
+    {
       "name": "PATCH — назначить дату и перевести в InProgress",
       "request": {
         "method": "PATCH",
@@ -258,6 +422,261 @@
           }
         },
         "url": "{{baseUrl}}/api/retake-requests/{{requestId}}/status"
+      }
+    },
+    {
+      "name": "POST — повторный вход студента для второй дисциплины",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"login\": \"student.demo\",\n  \"password\": \"StudentLab11!2026\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": "{{baseUrl}}/api/auth/login"
+      }
+    },
+    {
+      "name": "POST — создать свободную заявку по теории вероятностей",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Created for the second discipline', function () { pm.response.to.have.status(201); });",
+              "const body = pm.response.json();",
+              "pm.expect(body.disciplineId).to.eql(Number(pm.collectionVariables.get('secondDisciplineId')));",
+              "pm.expect(body.status).to.eql('New');",
+              "pm.collectionVariables.set('selfClaimRequestId', body.id);"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"title\": \"Заявка на теорию вероятностей\",\n  \"disciplineId\": {{secondDisciplineId}},\n  \"description\": \"Нужна запись на повторную сдачу экзамена.\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": "{{baseUrl}}/api/retake-requests"
+      }
+    },
+    {
+      "name": "POST — вход преподавателя теории вероятностей",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"login\": \"teacher.other\",\n  \"password\": \"OtherTeacherLab11!2026\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": "{{baseUrl}}/api/auth/login"
+      }
+    },
+    {
+      "name": "GET — преподаватель видит только теорию вероятностей",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Teacher list request succeeds', function () { pm.response.to.have.status(200); });",
+              "const requests = pm.response.json();",
+              "const disciplineId = Number(pm.collectionVariables.get('secondDisciplineId'));",
+              "pm.test('All visible requests belong to the assigned discipline', function () {",
+              "  pm.expect(requests.length).to.be.greaterThan(0);",
+              "  pm.expect(requests.every((request) => request.disciplineId === disciplineId)).to.eql(true);",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{baseUrl}}/api/retake-requests"
+      }
+    },
+    {
+      "name": "PATCH — другой преподаватель не может взять заявку чужой дисциплины (403)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Cross-discipline claim is forbidden', function () { pm.response.to.have.status(403); });"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "PATCH",
+        "header": [],
+        "url": "{{baseUrl}}/api/retake-requests/1/claim"
+      }
+    },
+    {
+      "name": "PATCH — преподаватель отдельно берёт свою заявку",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Claim succeeds without changing status', function () { pm.response.to.have.status(200); });",
+              "const body = pm.response.json();",
+              "pm.expect(body.assigneeUserId).to.eql(Number(pm.collectionVariables.get('teacherOtherId')));",
+              "pm.expect(body.status).to.eql('New');"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "PATCH",
+        "header": [],
+        "url": "{{baseUrl}}/api/retake-requests/{{selfClaimRequestId}}/claim"
+      }
+    },
+    {
+      "name": "PATCH — преподаватель назначает время и аудиторию",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Scheduling succeeds', function () { pm.response.to.have.status(200); });",
+              "const body = pm.response.json();",
+              "pm.expect(body.status).to.eql('InProgress');",
+              "pm.expect(body.assigneeUserId).to.eql(Number(pm.collectionVariables.get('teacherOtherId')));",
+              "pm.expect(body.retakeDate).to.eql('2026-12-15');",
+              "pm.expect(body.retakeTime).to.include('14:30');",
+              "pm.expect(body.audience).to.eql('Б-204');"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "PATCH",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"status\": \"InProgress\",\n  \"retakeDate\": \"2026-12-15\",\n  \"retakeTime\": \"14:30:00\",\n  \"audience\": \"Б-204\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": "{{baseUrl}}/api/retake-requests/{{selfClaimRequestId}}/status"
+      }
+    },
+    {
+      "name": "POST — вход администратора",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"login\": \"admin\",\n  \"password\": \"admin123\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": "{{baseUrl}}/api/auth/login"
+      }
+    },
+    {
+      "name": "GET — администратор видит заявки обеих дисциплин",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Admin list request succeeds', function () { pm.response.to.have.status(200); });",
+              "const requests = pm.response.json();",
+              "pm.expect(requests.some((request) => request.disciplineId === 1)).to.eql(true);",
+              "pm.expect(requests.some((request) => request.disciplineId === 2)).to.eql(true);"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{baseUrl}}/api/retake-requests"
+      }
+    },
+    {
+      "name": "PATCH — администратор сбрасывает назначение в New",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Admin reset succeeds', function () { pm.response.to.have.status(200); });",
+              "const body = pm.response.json();",
+              "pm.expect(body.status).to.eql('New');",
+              "pm.expect(body.assigneeUserId).to.eql(null);",
+              "pm.expect(body.retakeDate).to.eql(null);",
+              "pm.expect(body.retakeTime).to.eql(null);",
+              "pm.expect(body.audience).to.eql(null);"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "PATCH",
+        "header": [],
+        "url": "{{baseUrl}}/api/retake-requests/{{selfClaimRequestId}}/reset-assignment"
       }
     }
   ]

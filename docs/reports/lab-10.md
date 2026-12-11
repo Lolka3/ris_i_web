@@ -4,7 +4,10 @@
 
 - Добавлены сущности `Discipline`, `User`, `RetakeRequest` и `AppDbContext`.
 - EF Core отображает SQL-таблицы, ограничения, индексы и связи из ЛР9.
-- Создана миграция `InitialCreate`; API использует PostgreSQL через Npgsql.
+- Созданы миграции `InitialCreate`, `BoundStringLengthsAndAudience` и
+  `AddTeacherDisciplineAndAdmin`; API
+  использует PostgreSQL через Npgsql. Вторая миграция задаёт длины `varchar(n)`
+  по SQL-схеме и ограничивает аудиторию 1–20 символами.
 - GET, POST и оба PATCH работают с БД вместо списка в памяти.
 - `id` и `number` генерируются PostgreSQL; создатель в учебном API — демо-пользователь `id = 1`.
 - Строка подключения читается из `ConnectionStrings:Default` и задаётся локально через User Secrets.
@@ -30,7 +33,7 @@
 | `dotnet ef migrations has-pending-model-changes` | модель совпадает с миграцией |
 | `git diff --check` | успешно |
 | `dotnet ef database update` | миграция `InitialCreate` применена к PostgreSQL 17.12 |
-| `db/seed.sql` и `GROUP BY status` | 2 пользователя, 2 дисциплины, 6 заявок; все 4 статуса присутствуют |
+| `db/seed.sql` и `GROUP BY status` | 5 пользователей, 2 дисциплины, 6 заявок; все 4 статуса присутствуют |
 | GET и POST API | GET вернул 6 seed-заявок; POST создал заявку `id = 7`, `number = 1007` |
 | PATCH assignee и status | исполнитель `2` и статус `InProgress` сохранены |
 | PATCH с недопустимым `Done` | API вернул 400 |

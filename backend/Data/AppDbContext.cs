@@ -16,23 +16,35 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
             entity.ToTable("disciplines");
             entity.HasKey(item => item.Id);
             entity.Property(item => item.Id).HasColumnName("id").UseIdentityByDefaultColumn();
-            entity.Property(item => item.Name).HasColumnName("name").IsRequired();
+            entity.Property(item => item.Name).HasColumnName("name").HasMaxLength(120).IsRequired();
             entity.HasIndex(item => item.Name).IsUnique();
         });
 
         modelBuilder.Entity<User>(entity =>
         {
             entity.ToTable("users", table =>
+            {
                 table.HasCheckConstraint(
                     "users_role_check",
-                    "\"role\" IN ('Student', 'Teacher', 'HeadOfDepartment')"));
+                    "\"role\" IN ('Student', 'Teacher', 'HeadOfDepartment', 'Admin')");
+                table.HasCheckConstraint(
+                    "users_teacher_discipline_check",
+                    "\"role\" <> 'Teacher' OR discipline_id IS NOT NULL");
+            });
             entity.HasKey(item => item.Id);
             entity.Property(item => item.Id).HasColumnName("id").UseIdentityByDefaultColumn();
-            entity.Property(item => item.Login).HasColumnName("login").IsRequired();
-            entity.Property(item => item.FullName).HasColumnName("full_name").IsRequired();
-            entity.Property(item => item.Role).HasColumnName("role").IsRequired();
-            entity.Property(item => item.PasswordHash).HasColumnName("password_hash").IsRequired();
+            entity.Property(item => item.Login).HasColumnName("login").HasMaxLength(50).IsRequired();
+            entity.Property(item => item.FullName).HasColumnName("full_name").HasMaxLength(120).IsRequired();
+            entity.Property(item => item.Role).HasColumnName("role").HasMaxLength(20).IsRequired();
+            entity.Property(item => item.PasswordHash).HasColumnName("password_hash").HasMaxLength(256).IsRequired();
+            entity.Property(item => item.DisciplineId).HasColumnName("discipline_id");
             entity.HasIndex(item => item.Login).IsUnique();
+            entity.HasIndex(item => item.DisciplineId);
+
+            entity.HasOne(item => item.Discipline)
+                .WithMany(item => item.Users)
+                .HasForeignKey(item => item.DisciplineId)
+                .OnDelete(DeleteBehavior.Restrict);
         });
 
         modelBuilder.Entity<RetakeRequest>(entity =>
@@ -49,16 +61,19 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
                 table.HasCheckConstraint(
                     "retake_requests_status_check",
                     "\"status\" IN ('New', 'InProgress', 'Closed', 'Cancelled')");
+                table.HasCheckConstraint(
+                    "retake_requests_audience_check",
+                    "audience IS NULL OR char_length(audience) BETWEEN 1 AND 20");
             });
             entity.HasKey(item => item.Id);
             entity.Property(item => item.Id).HasColumnName("id").UseIdentityByDefaultColumn();
             entity.Property(item => item.Number)
                 .HasColumnName("number")
                 .UseIdentityByDefaultColumn();
-            entity.Property(item => item.Title).HasColumnName("title").IsRequired();
-            entity.Property(item => item.Description).HasColumnName("description").IsRequired();
+            entity.Property(item => item.Title).HasColumnName("title").HasMaxLength(80).IsRequired();
+            entity.Property(item => item.Description).HasColumnName("description").HasMaxLength(500).IsRequired();
             entity.Property(item => item.DisciplineId).HasColumnName("discipline_id");
-            entity.Property(item => item.Status).HasColumnName("status").IsRequired();
+            entity.Property(item => item.Status).HasColumnName("status").HasMaxLength(12).IsRequired();
             entity.Property(item => item.CreatedAt)
                 .HasColumnName("created_at")
                 .HasDefaultValueSql("now()");
@@ -68,7 +83,7 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
             entity.Property(item => item.RetakeTime)
                 .HasColumnName("retake_time")
                 .HasColumnType("time without time zone");
-            entity.Property(item => item.Audience).HasColumnName("audience");
+            entity.Property(item => item.Audience).HasColumnName("audience").HasMaxLength(20);
 
             entity.HasOne(item => item.Discipline)
                 .WithMany(item => item.RetakeRequests)

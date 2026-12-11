@@ -14,22 +14,67 @@ public enum RequestChangeResult
     Forbidden
 }
 
-public sealed class RetakeRequestService(AppDbContext dbContext)
+public sealed class RetakeRequestService(AppDbContext dbContext) : IRetakeRequestService
 {
     public async Task<IReadOnlyList<RetakeRequestResponse>> GetAllAsync(
-        CancellationToken cancellationToken = default) =>
-        await dbContext.RetakeRequests
-            .AsNoTracking()
+        int currentUserId,
+        string currentUserRole,
+        CancellationToken cancellationToken = default)
+    {
+        var requests = await (await GetVisibleRequestsAsync(
+                currentUserId,
+                currentUserRole,
+                cancellationToken))
+            .Include(item => item.Discipline)
             .OrderBy(item => item.Id)
-            .Select(item => ToResponse(item))
             .ToArrayAsync(cancellationToken);
+        return requests.Select(ToResponse).ToArray();
+    }
+
+    private async Task<IQueryable<RetakeRequest>> GetVisibleRequestsAsync(
+        int currentUserId,
+        string currentUserRole,
+        CancellationToken cancellationToken)
+    {
+        var requests = dbContext.RetakeRequests.AsNoTracking();
+
+        switch (currentUserRole)
+        {
+            case "Student":
+                return requests.Where(item => item.CreatedByUserId == currentUserId);
+            case "Teacher":
+                var disciplineId = await dbContext.Users
+                    .AsNoTracking()
+                    .Where(item => item.Id == currentUserId && item.Role == "Teacher")
+                    .Select(item => item.DisciplineId)
+                    .SingleOrDefaultAsync(cancellationToken);
+                if (disciplineId is null)
+                {
+                    throw new InvalidOperationException(
+                        $"Teacher {currentUserId} has no assigned discipline.");
+                }
+
+                return requests.Where(item => item.DisciplineId == disciplineId);
+            case "HeadOfDepartment":
+            case "Admin":
+                return requests;
+            default:
+                throw new ArgumentException(
+                    $"Unsupported request-list role '{currentUserRole}'.");
+        }
+    }
 
     public async Task<RetakeRequestResponse?> GetByIdAsync(
         int id,
+        int currentUserId,
+        string currentUserRole,
         CancellationToken cancellationToken = default)
     {
-        var request = await dbContext.RetakeRequests
-            .AsNoTracking()
+        var request = await (await GetVisibleRequestsAsync(
+                currentUserId,
+                currentUserRole,
+                cancellationToken))
+            .Include(item => item.Discipline)
             .SingleOrDefaultAsync(item => item.Id == id, cancellationToken);
         return request is null ? null : ToResponse(request);
     }
@@ -39,8 +84,9 @@ public sealed class RetakeRequestService(AppDbContext dbContext)
         int createdByUserId,
         CancellationToken cancellationToken = default)
     {
-        if (!await dbContext.Disciplines.AnyAsync(
-                item => item.Id == input.DisciplineId, cancellationToken) ||
+        var discipline = await dbContext.Disciplines
+            .SingleOrDefaultAsync(item => item.Id == input.DisciplineId, cancellationToken);
+        if (discipline is null ||
             !await dbContext.Users.AnyAsync(
                 item => item.Id == createdByUserId, cancellationToken))
         {
@@ -51,6 +97,7 @@ public sealed class RetakeRequestService(AppDbContext dbContext)
         {
             Title = input.Title.Trim(),
             DisciplineId = input.DisciplineId,
+            Discipline = discipline,
             Description = input.Description.Trim(),
             CreatedByUserId = createdByUserId
         };
@@ -66,6 +113,7 @@ public sealed class RetakeRequestService(AppDbContext dbContext)
         CancellationToken cancellationToken = default)
     {
         var request = await dbContext.RetakeRequests
+            .Include(item => item.Discipline)
             .SingleOrDefaultAsync(item => item.Id == id, cancellationToken);
         if (request is null)
         {
@@ -90,7 +138,47 @@ public sealed class RetakeRequestService(AppDbContext dbContext)
             return (RequestChangeResult.Forbidden, null);
         }
 
+        if (assignee.DisciplineId != request.DisciplineId)
+        {
+            return (RequestChangeResult.Forbidden, null);
+        }
+
         request.AssigneeUserId = assigneeUserId;
+        await dbContext.SaveChangesAsync(cancellationToken);
+        return (RequestChangeResult.Success, ToResponse(request));
+    }
+
+    public async Task<(RequestChangeResult Result, RetakeRequestResponse? Request)> ClaimAsync(
+        int id,
+        int currentUserId,
+        CancellationToken cancellationToken = default)
+    {
+        var request = await dbContext.RetakeRequests
+            .Include(item => item.Discipline)
+            .SingleOrDefaultAsync(item => item.Id == id, cancellationToken);
+        if (request is null)
+        {
+            return (RequestChangeResult.NotFound, null);
+        }
+
+        if (request.Status != "New" || request.AssigneeUserId is not null)
+        {
+            return (RequestChangeResult.Conflict, null);
+        }
+
+        var teacher = await dbContext.Users
+            .SingleOrDefaultAsync(item => item.Id == currentUserId, cancellationToken);
+        if (teacher is null)
+        {
+            return (RequestChangeResult.InvalidReference, null);
+        }
+
+        if (teacher.Role != "Teacher" || teacher.DisciplineId != request.DisciplineId)
+        {
+            return (RequestChangeResult.Forbidden, null);
+        }
+
+        request.AssigneeUserId = currentUserId;
         await dbContext.SaveChangesAsync(cancellationToken);
         return (RequestChangeResult.Success, ToResponse(request));
     }
@@ -105,13 +193,38 @@ public sealed class RetakeRequestService(AppDbContext dbContext)
         CancellationToken cancellationToken = default)
     {
         var request = await dbContext.RetakeRequests
+            .Include(item => item.Discipline)
             .SingleOrDefaultAsync(item => item.Id == id, cancellationToken);
         if (request is null)
         {
             return (RequestChangeResult.NotFound, null);
         }
 
-        if (request.AssigneeUserId != currentUserId)
+        var currentUser = await dbContext.Users
+            .AsNoTracking()
+            .SingleOrDefaultAsync(item => item.Id == currentUserId, cancellationToken);
+        if (currentUser is null)
+        {
+            return (RequestChangeResult.InvalidReference, null);
+        }
+
+        if (status == "Cancelled" &&
+            currentUser.Role == "Student" &&
+            request.CreatedByUserId == currentUserId)
+        {
+            if (request.Status is not ("New" or "InProgress"))
+            {
+                return (RequestChangeResult.Conflict, null);
+            }
+
+            request.Status = "Cancelled";
+            await dbContext.SaveChangesAsync(cancellationToken);
+            return (RequestChangeResult.Success, ToResponse(request));
+        }
+
+        if (currentUser.Role != "Teacher" ||
+            currentUser.DisciplineId != request.DisciplineId ||
+            request.AssigneeUserId != currentUserId)
         {
             return (RequestChangeResult.Forbidden, null);
         }
@@ -136,16 +249,45 @@ public sealed class RetakeRequestService(AppDbContext dbContext)
         return (RequestChangeResult.Success, ToResponse(request));
     }
 
+    public async Task<(RequestChangeResult Result, RetakeRequestResponse? Request)> ResetAssignmentAsync(
+        int id,
+        CancellationToken cancellationToken = default)
+    {
+        var request = await dbContext.RetakeRequests
+            .Include(item => item.Discipline)
+            .SingleOrDefaultAsync(item => item.Id == id, cancellationToken);
+        if (request is null)
+        {
+            return (RequestChangeResult.NotFound, null);
+        }
+
+        if (request.Status != "InProgress" || request.AssigneeUserId is null)
+        {
+            return (RequestChangeResult.Conflict, null);
+        }
+
+        request.Status = "New";
+        request.AssigneeUserId = null;
+        request.RetakeDate = null;
+        request.RetakeTime = null;
+        request.Audience = null;
+        await dbContext.SaveChangesAsync(cancellationToken);
+        return (RequestChangeResult.Success, ToResponse(request));
+    }
+
     private static RetakeRequestResponse ToResponse(RetakeRequest request) =>
         new(
             request.Id,
             request.Number,
             request.Title,
             request.DisciplineId,
+            request.Discipline.Name,
             request.Description,
             request.Status,
             request.AssigneeUserId,
             request.RetakeDate,
             request.RetakeTime,
-            request.Audience);
+            request.Audience,
+            request.CreatedAt,
+            request.CreatedByUserId);
 }
